@@ -62,19 +62,28 @@ export async function runIngestPhase(
           checkpoint.questions[question.questionId].phases.ingest.completedSessions
         const combinedResult: IngestResult = { documentIds: [], taskIds: [] }
 
-        for (const session of sessions) {
-          if (completedSessions.includes(session.sessionId)) {
-            continue
+        const pendingSessions = sessions.filter((s) => !completedSessions.includes(s.sessionId))
+        const batchSize = 5
+
+        for (let i = 0; i < pendingSessions.length; i += batchSize) {
+          const batch = pendingSessions.slice(i, i + batchSize)
+          const results = await Promise.all(
+            batch.map((session) => provider.ingest([session], { containerTag }))
+          )
+
+          for (let j = 0; j < batch.length; j++) {
+            const session = batch[j]
+            const result = results[j]
+
+            combinedResult.documentIds.push(...result.documentIds)
+            if (result.taskIds) {
+              if (!combinedResult.taskIds) combinedResult.taskIds = []
+              combinedResult.taskIds.push(...result.taskIds)
+            }
+
+            completedSessions.push(session.sessionId)
           }
 
-          const result = await provider.ingest([session], { containerTag })
-
-          combinedResult.documentIds.push(...result.documentIds)
-          if (result.taskIds) {
-            combinedResult.taskIds!.push(...result.taskIds)
-          }
-
-          completedSessions.push(session.sessionId)
           checkpointManager.updatePhase(checkpoint, question.questionId, "ingest", {
             completedSessions,
           })
