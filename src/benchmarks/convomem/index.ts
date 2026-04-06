@@ -99,39 +99,53 @@ export class ConvoMemBenchmark implements Benchmark {
     )
     let completed = 0
 
+    const downloadTasks: Promise<{ category: string; item: ConvoMemEvidence }[]>[] = []
+
     for (const [category, subfolders] of Object.entries(EVIDENCE_CATEGORIES)) {
       for (const subfolder of subfolders) {
         const url = `${HF_BASE_URL}/${category}/${subfolder}/batched_000.json`
 
-        try {
-          logger.progress(completed, totalDownloads, `Downloading ${category}/${subfolder}`)
+        downloadTasks.push(
+          (async () => {
+            try {
+              logger.progress(completed, totalDownloads, `Downloading ${category}/${subfolder}`)
 
-          const response = await fetch(url, { redirect: "follow" })
+              const response = await fetch(url, { redirect: "follow" })
 
-          if (!response.ok) {
-            logger.warn(`Failed to fetch ${category}/${subfolder}: ${response.status}`)
-            completed++
-            continue
-          }
-
-          const data: PreMixedTestCase[] = await response.json()
-
-          // Extract evidence items from batched format
-          for (const testCase of data) {
-            if (testCase.evidenceItems) {
-              for (const item of testCase.evidenceItems) {
-                allItems.push({ category, item })
+              if (!response.ok) {
+                logger.warn(`Failed to fetch ${category}/${subfolder}: ${response.status}`)
+                completed++
+                return []
               }
-            }
-          }
 
-          completed++
-          logger.progress(completed, totalDownloads, `Downloaded ${category}/${subfolder}`)
-        } catch (e) {
-          logger.warn(`Error fetching ${category}/${subfolder}: ${e}`)
-          completed++
-        }
+              const data: PreMixedTestCase[] = await response.json()
+              const items: { category: string; item: ConvoMemEvidence }[] = []
+
+              // Extract evidence items from batched format
+              for (const testCase of data) {
+                if (testCase.evidenceItems) {
+                  for (const item of testCase.evidenceItems) {
+                    items.push({ category, item })
+                  }
+                }
+              }
+
+              completed++
+              logger.progress(completed, totalDownloads, `Downloaded ${category}/${subfolder}`)
+              return items
+            } catch (e) {
+              logger.warn(`Error fetching ${category}/${subfolder}: ${e}`)
+              completed++
+              return []
+            }
+          })()
+        )
       }
+    }
+
+    const results = await Promise.all(downloadTasks)
+    for (const items of results) {
+      allItems.push(...items)
     }
 
     // Save all items to a single file
