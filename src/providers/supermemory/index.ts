@@ -31,32 +31,32 @@ export class SupermemoryProvider implements Provider {
   async ingest(sessions: UnifiedSession[], options: IngestOptions): Promise<IngestResult> {
     if (!this.client) throw new Error("Provider not initialized")
 
-    const documentIds: string[] = []
+    const results = await Promise.all(
+      sessions.map(async (session) => {
+        const sessionStr = JSON.stringify(session.messages)
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
 
-    for (const session of sessions) {
-      const sessionStr = JSON.stringify(session.messages)
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
+        const formattedDate = session.metadata?.formattedDate as string
+        const isoDate = session.metadata?.date as string
+        const content = formattedDate
+          ? `Here is the date the following session took place: ${formattedDate}\n\nHere is the session as a stringified JSON:\n${sessionStr}`
+          : `Here is the session as a stringified JSON:\n${sessionStr}`
 
-      const formattedDate = session.metadata?.formattedDate as string
-      const isoDate = session.metadata?.date as string
-      const content = formattedDate
-        ? `Here is the date the following session took place: ${formattedDate}\n\nHere is the session as a stringified JSON:\n${sessionStr}`
-        : `Here is the session as a stringified JSON:\n${sessionStr}`
-
-      const response = await this.client.add({
-        content,
-        containerTag: options.containerTag,
-        metadata: {
-          sessionId: session.sessionId,
-          ...(isoDate ? { date: isoDate } : {}),
-        },
+        const response = await this.client!.add({
+          content,
+          containerTag: options.containerTag,
+          metadata: {
+            sessionId: session.sessionId,
+            ...(isoDate ? { date: isoDate } : {}),
+          },
+        })
+        logger.debug(`Ingested session ${session.sessionId}`)
+        return response.id
       })
-      documentIds.push(response.id)
-      logger.debug(`Ingested session ${session.sessionId}`)
-    }
+    )
 
-    return { documentIds }
+    return { documentIds: results }
   }
 
   async awaitIndexing(
