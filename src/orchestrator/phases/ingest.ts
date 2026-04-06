@@ -60,10 +60,11 @@ export async function runIngestPhase(
       try {
         const completedSessions =
           checkpoint.questions[question.questionId].phases.ingest.completedSessions
+        const completedSessionsSet = new Set(completedSessions)
         const combinedResult: IngestResult = { documentIds: [], taskIds: [] }
 
         for (const session of sessions) {
-          if (completedSessions.includes(session.sessionId)) {
+          if (completedSessionsSet.has(session.sessionId)) {
             continue
           }
 
@@ -75,6 +76,7 @@ export async function runIngestPhase(
           }
 
           completedSessions.push(session.sessionId)
+          completedSessionsSet.add(session.sessionId)
           checkpointManager.updatePhase(checkpoint, question.questionId, "ingest", {
             completedSessions,
           })
